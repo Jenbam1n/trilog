@@ -1,10 +1,110 @@
 /* ============================================
-   TriLog - configuration
+   TriLog - client Supabase léger (sans dépendance externe)
    ============================================ */
 const SUPABASE_URL = 'https://gstsjoctpwkygfgefpdk.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_vqxao6KXj6mG0Nos2BsFHA_XU0zLzgQ/';
+const REST = SUPABASE_URL + '/rest/v1';
+const AUTH = SUPABASE_URL + '/auth/v1';
 
-const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+let accessToken = localStorage.getItem('trilog_token') || null;
+let currentUser = localStorage.getItem('trilog_email') || null;
+
+function setSession(data) {
+  accessToken = data.access_token;
+  localStorage.setItem('trilog_token', data.access_token);
+  if (data.refresh_token) localStorage.setItem('trilog_refresh', data.refresh_token);
+  if (data.user) { currentUser = data.user.email; localStorage.setItem('trilog_email', data.user.email); }
+}
+function clearSession() {
+  accessToken = null; currentUser = null;
+  localStorage.removeItem('trilog_token');
+  localStorage.removeItem('trilog_refresh');
+  localStorage.removeItem('trilog_email');
+}
+
+async function apiFetch(path, options = {}) {
+  const headers = Object.assign(
+    { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+    options.headers || {}
+  );
+  if (accessToken) headers.Authorization = 'Bearer ' + accessToken;
+  const res = await fetch(path, Object.assign({}, options, { headers }));
+  if (res.status === 401 && !path.includes('/auth/')) {
+    const refreshed = await tryRefresh();
+    if (refreshed) return apiFetch(path, options);
+    clearSession();
+    throw new Error('session');
+  }
+  return res;
+}
+
+async function tryRefresh() {
+  const rt = localStorage.getItem('trilog_refresh');
+  if (!rt) return false;
+  try {
+    const res = await fetch(AUTH + '/token?grant_type=refresh_token', {
+      method: 'POST',
+      headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: rt }),
+    });
+    if (!res.ok) return false;
+    setSession(await res.json());
+    return true;
+  } catch (e) { return false; }
+}
+
+async function signIn(email, password) {
+  const res = await fetch(AUTH + '/token?grant_type=password', {
+    method: 'POST',
+    headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  if (!res.ok) throw new Error('login');
+  setSession(await res.json());
+}
+
+async function signOut() {
+  try { await apiFetch(AUTH + '/logout', { method: 'POST' }); } catch (e) {}
+  clearSession();
+}
+
+async function selectRows(table, qs) {
+  const res = await apiFetch(REST + '/' + table + '?select=*' + (qs ? '&' + qs : ''));
+  if (!res.ok) throw new Error('lecture ' + table + ' : ' + res.status);
+  return res.json();
+}
+async function insertRows(table, obj) {
+  const res = await apiFetch(REST + '/' + table, {
+    method: 'POST',
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify(obj),
+  });
+  if (!res.ok) { const t = await res.text(); throw new Error('enregistrement ' + table + ' : ' + t.slice(0, 200)); }
+  const arr = await res.json();
+  return Array.isArray(obj) ? arr : arr[0];
+}
+async function updateRow(table, id, obj) {
+  const res = await apiFetch(REST + '/' + table + '?id=eq.' + id, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify(obj),
+  });
+  if (!res.ok) throw new Error('mise à jour ' + table + ' : ' + res.status);
+  return res.json();
+}
+async function deleteRows(table, qs) {
+  const res = await apiFetch(REST + '/' + table + '?' + qs, { method: 'DELETE' });
+  if (!res.ok) throw new Error('suppression ' + table + ' : ' + res.status);
+}
+async function countRows(table, qs) {
+  try {
+    const res = await apiFetch(REST + '/' + table + '?select=*&limit=1' + (qs ? '&' + qs : ''),
+      { headers: { Prefer: 'count=exact' } });
+    const cr = res.headers.get('content-range');
+    const total = cr ? Number(cr.split('/')[1]) : 0;
+    return isNaN(total) ? 0 : total;
+  } catch (e) { return 0; }
+}
 
 /* ============================================
    Utilitaires
@@ -52,23 +152,20 @@ document.querySelectorAll('.nav-item[data-page]').forEach(item => {
    ============================================ */
 $('login-btn').addEventListener('click', async () => {
   $('login-error').textContent = '';
-  const email = $('login-email').value.trim();
-  const password = $('login-password').value;
-  const { error } = await db.auth.signInWithPassword({ email, password });
-  if (error) {
+  try {
+    await signIn($('login-email').value.trim(), $('login-password').value);
+    showApp();
+  } catch (e) {
     $('login-error').textContent = 'Connexion impossible : vérifiez votre adresse et votre mot de passe.';
-    return;
   }
-  showApp();
 });
 $('logout-btn').addEventListener('click', async () => {
-  await db.auth.signOut();
+  await signOut();
   location.reload();
 });
 
 async function showApp() {
-  const { data: { session } } = await db.auth.getSession();
-  if (!session) {
+  if (!accessToken) {
     $('login-screen').classList.remove('hidden');
     $('app').classList.add('hidden');
     return;
@@ -82,29 +179,44 @@ async function showApp() {
   loadSeances();
 }
 
+function sessionPerdue() {
+  clearSession();
+  $('login-screen').classList.remove('hidden');
+  $('app').classList.add('hidden');
+  $('login-error').textContent = 'Session expirée, veuillez vous reconnecter.';
+}
+
 /* ============================================
    Page accueil
    ============================================ */
 async function loadAccueil() {
-  const [{ count: nbSeances }, { count: nbSorties }] = await Promise.all([
-    db.from('seances').select('*', { count: 'exact', head: true }),
-    db.from('activites_endurance').select('*', { count: 'exact', head: true }),
-  ]);
-  const ilYa7j = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
-  const { count: cetteSemaine } = await db.from('seances')
-    .select('*', { count: 'exact', head: true }).gte('date_seance', ilYa7j);
-  $('accueil-stats').innerHTML = `
-    <div class="stat"><div class="v">${nbSeances ?? 0}</div><div class="l">Séances de musculation</div></div>
-    <div class="stat"><div class="v">${nbSorties ?? 0}</div><div class="l">Sorties course / vélo</div></div>
-    <div class="stat"><div class="v">${cetteSemaine ?? 0}</div><div class="l">Séances cette semaine</div></div>`;
+  try {
+    const ilYa7j = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+    const [nbSeances, nbSorties, cetteSemaine] = await Promise.all([
+      countRows('seances'),
+      countRows('activites_endurance'),
+      countRows('seances', 'date_seance=gte.' + ilYa7j),
+    ]);
+    $('accueil-stats').innerHTML = `
+      <div class="stat"><div class="v">${nbSeances}</div><div class="l">Séances de musculation</div></div>
+      <div class="stat"><div class="v">${nbSorties}</div><div class="l">Sorties course / vélo</div></div>
+      <div class="stat"><div class="v">${cetteSemaine}</div><div class="l">Séances cette semaine</div></div>`;
+  } catch (e) {
+    if (e.message === 'session') sessionPerdue();
+  }
 }
 
 /* ============================================
    Musculation : liste des séances
    ============================================ */
 async function loadSeances() {
-  const { data: seances } = await db.from('seances')
-    .select('*').order('date_seance', { ascending: false }).limit(30);
+  let seances;
+  try {
+    seances = await selectRows('seances', 'order=date_seance.desc&limit=30');
+  } catch (e) {
+    if (e.message === 'session') sessionPerdue();
+    return;
+  }
   const list = $('muscu-seances-list');
   list.innerHTML = '';
   if (!seances || seances.length === 0) {
@@ -121,7 +233,7 @@ async function loadSeances() {
     div.querySelector('.open-seance').addEventListener('click', () => openEditor(s));
     div.querySelector('.delete-seance').addEventListener('click', async () => {
       if (!confirm('Supprimer définitivement cette séance ?')) return;
-      await db.from('seances').delete().eq('id', s.id);
+      await deleteRows('seances', 'id=eq.' + s.id);
       loadSeances();
     });
     list.appendChild(div);
@@ -136,14 +248,16 @@ $('new-seance-btn').addEventListener('click', () => {
 });
 $('seance-cancel-btn').addEventListener('click', () => $('muscu-seance-form').classList.add('hidden'));
 $('seance-save-btn').addEventListener('click', async () => {
-  const { data: seance, error } = await db.from('seances').insert({
-    date_seance: $('seance-date').value || todayISO(),
-    sport: 'musculation',
-    type_seance: $('seance-type').value,
-    ressenti_global: $('seance-ressenti').value ? Number($('seance-ressenti').value) : null,
-    notes: $('seance-notes').value || null,
-  }).select().single();
-  if (error) { alert("Erreur lors de la création de la séance : " + error.message); return; }
+  let seance;
+  try {
+    seance = await insertRows('seances', {
+      date_seance: $('seance-date').value || todayISO(),
+      sport: 'musculation',
+      type_seance: $('seance-type').value,
+      ressenti_global: $('seance-ressenti').value ? Number($('seance-ressenti').value) : null,
+      notes: $('seance-notes').value || null,
+    });
+  } catch (e) { alert("Erreur lors de la création de la séance : " + e.message); return; }
   $('muscu-seance-form').classList.add('hidden');
   loadSeances();
   openEditor(seance);
@@ -154,13 +268,13 @@ $('seance-save-btn').addEventListener('click', async () => {
    ============================================ */
 let currentSeance = null;
 let catalogue = [];
-const seanceSeries = []; // {exercice_id, numero_serie, palier_degressif, poids_kg, repetitions, cote, echec, repos_s, ressenti, note}
+const seanceSeries = [];
 
 async function openEditor(seance) {
   currentSeance = seance;
   seanceSeries.length = 0;
   await loadCatalogue();
-  const { data: series } = await db.from('series').select('*').eq('seance_id', seance.id);
+  const series = await selectRows('series', 'seance_id=eq.' + seance.id);
   (series || []).forEach(r => seanceSeries.push({
     id: r.id, exercice_id: r.exercice_id, numero_serie: r.numero_serie,
     palier_degressif: r.palier_degressif, poids_kg: r.poids_kg,
@@ -174,8 +288,7 @@ async function openEditor(seance) {
 }
 
 async function loadCatalogue() {
-  const { data } = await db.from('exercices').select('*').eq('sport', 'musculation').order('nom');
-  catalogue = data || [];
+  catalogue = await selectRows('exercices', 'sport=eq.musculation&order=nom');
 }
 
 function renderEditor() {
@@ -281,9 +394,10 @@ function renderEditor() {
       seanceSeries.push({ exercice_id: existing, numero_serie: 1, palier_degressif: 0, echec: false });
       renderEditor();
     } else if (newName) {
-      const { data: ex, error } = await db.from('exercices')
-        .insert({ nom: newName, sport: 'musculation' }).select().single();
-      if (error) { alert("Erreur : " + error.message); return; }
+      let ex;
+      try {
+        ex = await insertRows('exercices', { nom: newName, sport: 'musculation' });
+      } catch (e) { alert("Erreur : " + e.message); return; }
       catalogue.push(ex);
       seanceSeries.push({ exercice_id: ex.id, numero_serie: 1, palier_degressif: 0, echec: false });
       renderEditor();
@@ -298,10 +412,12 @@ function renderEditor() {
       'Rowing barre', 'Tirage poulie horizontal', 'Tirage vertical', 'Biceps poulie haute',
       'Biceps poulie basse', 'Bûcheron', 'Soulève de terre lombaire', 'Montée en force',
       'Squat', 'Leg press', 'Leg curl', 'Mollets debout', 'Gainage'];
-    const { error } = await db.from('exercices')
-      .insert(depart.filter(n => !catalogue.some(e => e.nom === n))
-        .map(n => ({ nom: n, sport: 'musculation' })));
-    if (error) { alert("Erreur : " + error.message); return; }
+    const nouveaux = depart.filter(n => !catalogue.some(e => e.nom === n))
+      .map(n => ({ nom: n, sport: 'musculation' }));
+    if (nouveaux.length === 0) { alert('Les exercices de départ sont déjà importés.'); return; }
+    try {
+      await insertRows('exercices', nouveaux);
+    } catch (e) { alert("Erreur : " + e.message); return; }
     await loadCatalogue();
     renderEditor();
   });
@@ -311,13 +427,12 @@ function renderEditor() {
 
 async function saveSeance() {
   try {
-    await db.from('seances').update({
+    await updateRow('seances', currentSeance.id, {
       type_seance: $('edit-type').value,
       ressenti_global: $('edit-ressenti').value === '' ? null : Number($('edit-ressenti').value),
       notes: $('edit-notes').value || null,
-    }).eq('id', currentSeance.id);
-
-    await db.from('series').delete().eq('seance_id', currentSeance.id);
+    });
+    await deleteRows('series', 'seance_id=eq.' + currentSeance.id);
     const rows = seanceSeries.map(r => ({
       seance_id: currentSeance.id, exercice_id: r.exercice_id,
       numero_serie: r.numero_serie, palier_degressif: r.palier_degressif,
@@ -325,10 +440,11 @@ async function saveSeance() {
       cote: r.cote || null, echec: !!r.echec,
       repos_s: r.repos_s ?? null, ressenti: r.ressenti ?? null, note: r.note ?? null,
     })).filter(r => r.poids_kg !== null || r.repetitions !== null);
-    if (rows.length) await db.from('series').insert(rows);
+    if (rows.length) await insertRows('series', rows);
     alert('Séance enregistrée !');
     loadSeances();
   } catch (e) {
+    if (e.message === 'session') { sessionPerdue(); return; }
     alert("Erreur d'enregistrement : " + (e.message || e));
   }
 }
@@ -345,8 +461,8 @@ const enduranceConf = {
 
 async function loadEndurance(sport) {
   const c = enduranceConf[sport];
-  const { data: acts } = await db.from('activites_endurance')
-    .select('*').eq('sport', c.sport).order('date_activite', { ascending: false }).limit(20);
+  const acts = await selectRows('activites_endurance',
+    'sport=eq.' + c.sport + '&order=date_activite.desc&limit=20');
   const list = $(c.list);
   list.innerHTML = '';
   if (!acts || acts.length === 0) {
@@ -363,7 +479,7 @@ async function loadEndurance(sport) {
       <button class="btn small danger del-act">Supprimer</button>`;
     div.querySelector('.del-act').addEventListener('click', async () => {
       if (!confirm('Supprimer cette sortie ?')) return;
-      await db.from('activites_endurance').delete().eq('id', a.id);
+      await deleteRows('activites_endurance', 'id=eq.' + a.id);
       loadEndurance(sport);
     });
     list.appendChild(div);
@@ -381,21 +497,22 @@ for (const sport of ['course', 'velo']) {
     const p = c.prefix;
     const distance = Number($(p + '-distance').value);
     const duree = Number($(p + '-duree').value);
-    const { error } = await db.from('activites_endurance').insert({
-      sport: c.sport,
-      date_activite: $(p + '-date').value || todayISO(),
-      duree_s: duree ? Math.round(duree * 60) : null,
-      distance_m: distance ? distance * 1000 : null,
-      denivele_positif_m: $(p + '-denivele').value ? Number($(p + '-denivele').value) : null,
-      fc_moyenne: $(p + '-fcmoy').value ? Number($(p + '-fcmoy').value) : null,
-      fc_max: $(p + '-fcmax').value ? Number($(p + '-fcmax').value) : null,
-      puissance_moyenne: $(p + '-puissance') && $(p + '-puissance').value ? Number($(p + '-puissance').value) : null,
-      type_seance: $(p + '-type').value,
-      ressenti: $(p + '-ressenti').value ? Number($(p + '-ressenti').value) : null,
-      notes: $(p + '-notes').value || null,
-      source: 'manuel',
-    });
-    if (error) { alert("Erreur : " + error.message); return; }
+    try {
+      await insertRows('activites_endurance', {
+        sport: c.sport,
+        date_activite: $(p + '-date').value || todayISO(),
+        duree_s: duree ? Math.round(duree * 60) : null,
+        distance_m: distance ? distance * 1000 : null,
+        denivele_positif_m: $(p + '-denivele').value ? Number($(p + '-denivele').value) : null,
+        fc_moyenne: $(p + '-fcmoy').value ? Number($(p + '-fcmoy').value) : null,
+        fc_max: $(p + '-fcmax').value ? Number($(p + '-fcmax').value) : null,
+        puissance_moyenne: $(p + '-puissance') && $(p + '-puissance').value ? Number($(p + '-puissance').value) : null,
+        type_seance: $(p + '-type').value,
+        ressenti: $(p + '-ressenti').value ? Number($(p + '-ressenti').value) : null,
+        notes: $(p + '-notes').value || null,
+        source: 'manuel',
+      });
+    } catch (e) { alert("Erreur : " + e.message); return; }
     $(c.form).classList.add('hidden');
     $(c.form).querySelectorAll('input[type=number], textarea').forEach(i => i.value = '');
     loadEndurance(sport);
@@ -424,8 +541,6 @@ function beep(freq = 880, duration = 0.18, when = 0, gainVal = 0.4) {
   osc.stop(ctx.currentTime + when + duration + 0.05);
 }
 
-/* Flux silencieux continu : maintient l'application active écran verrouillé
-   et affiche les commandes sur l'écran de verrouillage (Media Session). */
 const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
 let keepAliveAudio = null;
 function startKeepAlive(label) {

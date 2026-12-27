@@ -1,5 +1,5 @@
 /* TriLog - service worker : cache pour le mode hors ligne */
-const CACHE = 'trilog-v1';
+const CACHE = 'trilog-v2';
 const FICH = [
   './', './index.html', './style.css', './app.js',
   './manifest.webmanifest', './icon.svg', './icon-maskable.svg',
