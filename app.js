@@ -2,7 +2,7 @@
    TriLog - client Supabase léger (sans dépendance externe)
    ============================================ */
 const SUPABASE_URL = 'https://gstsjoctpwkygfgefpdk.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_vqxao6KXj6mG0Nos2BsFHA_XU0zLzgQ/';
+const SUPABASE_KEY = 'sb_publishable_vqxao6KXj6mG0Nos2BsFHA_XU0zLzgQ';
 const REST = SUPABASE_URL + '/rest/v1';
 const AUTH = SUPABASE_URL + '/auth/v1';
 
