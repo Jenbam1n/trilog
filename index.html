@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TriLog">
+<title>TriLog</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Écran de connexion -->
+<div id="login-screen" class="login-screen hidden">
+  <div class="login-card">
+    <h1>TriLog</h1>
+    <p class="subtitle">Votre suivi sportif : musculation, course, vélo</p>
+    <label>Adresse électronique
+      <input type="email" id="login-email" autocomplete="email">
+    </label>
+    <label>Mot de passe
+      <input type="password" id="login-password" autocomplete="current-password">
+    </label>
+    <button id="login-btn" class="btn primary">Se connecter</button>
+    <p id="login-error" class="error"></p>
+  </div>
+</div>
+
+<!-- Application -->
+<div id="app" class="hidden">
+  <header class="topbar">
+    <button id="menu-btn" class="icon-btn" aria-label="Menu">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+    </button>
+    <span class="topbar-title">TriLog</span>
+  </header>
+
+  <div id="sidebar-backdrop" class="backdrop hidden"></div>
+  <nav id="sidebar" class="sidebar">
+    <div class="sidebar-header">TriLog</div>
+    <a class="nav-item active" data-page="accueil">Accueil</a>
+    <a class="nav-item" data-page="musculation">Musculation</a>
+    <a class="nav-item" data-page="course">Course</a>
+    <a class="nav-item" data-page="velo">Vélo</a>
+    <a class="nav-item" data-page="chrono">Chronomètre</a>
+    <div class="sidebar-spacer"></div>
+    <a class="nav-item" id="logout-btn">Se déconnecter</a>
+  </nav>
+
+  <main id="content">
+
+    <!-- Page accueil -->
+    <section id="page-accueil" class="page active">
+      <h2>Accueil</h2>
+      <div id="accueil-stats" class="cards"></div>
+      <p id="accueil-msg"></p>
+    </section>
+
+    <!-- Page musculation -->
+    <section id="page-musculation" class="page">
+      <h2>Musculation</h2>
+      <div id="muscu-seances-list"></div>
+      <button id="new-seance-btn" class="btn primary">Nouvelle séance</button>
+
+      <div id="muscu-seance-form" class="card hidden">
+        <h3 id="muscu-form-title">Nouvelle séance</h3>
+        <label>Date <input type="date" id="seance-date"></label>
+        <label>Type de séance
+          <select id="seance-type">
+            <option value="Push">Push</option>
+            <option value="Pull">Pull</option>
+            <option value="Legs">Legs</option>
+            <option value="Full body">Full body</option>
+            <option value="Autre">Autre</option>
+          </select>
+        </label>
+        <label>Ressenti global (1 à 10) <input type="number" id="seance-ressenti" min="1" max="10"></label>
+        <label>Notes <textarea id="seance-notes" rows="2"></textarea></label>
+        <button id="seance-save-btn" class="btn primary">Créer la séance</button>
+        <button id="seance-cancel-btn" class="btn">Annuler</button>
+      </div>
+
+      <div id="muscu-editor" class="hidden"></div>
+    </section>
+
+    <!-- Page course -->
+    <section id="page-course" class="page">
+      <h2>Course</h2>
+      <div id="course-list"></div>
+      <button id="course-new-btn" class="btn primary">Ajouter une sortie</button>
+      <div id="course-form" class="card hidden">
+        <h3>Nouvelle sortie</h3>
+        <label>Date <input type="date" id="course-date"></label>
+        <label>Durée (minutes) <input type="number" id="course-duree" min="0" step="0.1"></label>
+        <label>Distance (km) <input type="number" id="course-distance" min="0" step="0.01"></label>
+        <label>Dénivelé positif (m) <input type="number" id="course-denivele" min="0"></label>
+        <label>FC moyenne <input type="number" id="course-fcmoy" min="0"></label>
+        <label>FC maximale <input type="number" id="course-fcmax" min="0"></label>
+        <label>Type de séance
+          <select id="course-type">
+            <option value="Endurance">Endurance</option>
+            <option value="Fractionné">Fractionné</option>
+            <option value="Sortie longue">Sortie longue</option>
+            <option value="Récupération">Récupération</option>
+          </select>
+        </label>
+        <label>Ressenti (1 à 10) <input type="number" id="course-ressenti" min="1" max="10"></label>
+        <label>Notes <textarea id="course-notes" rows="2"></textarea></label>
+        <button id="course-save-btn" class="btn primary">Enregistrer</button>
+        <button id="course-cancel-btn" class="btn">Annuler</button>
+      </div>
+    </section>
+
+    <!-- Page vélo -->
+    <section id="page-velo" class="page">
+      <h2>Vélo</h2>
+      <div id="velo-list"></div>
+      <button id="velo-new-btn" class="btn primary">Ajouter une sortie</button>
+      <div id="velo-form" class="card hidden">
+        <h3>Nouvelle sortie</h3>
+        <label>Date <input type="date" id="velo-date"></label>
+        <label>Durée (minutes) <input type="number" id="velo-duree" min="0" step="0.1"></label>
+        <label>Distance (km) <input type="number" id="velo-distance" min="0" step="0.01"></label>
+        <label>Dénivelé positif (m) <input type="number" id="velo-denivele" min="0"></label>
+        <label>FC moyenne <input type="number" id="velo-fcmoy" min="0"></label>
+        <label>FC maximale <input type="number" id="velo-fcmax" min="0"></label>
+        <label>Puissance moyenne (W) <input type="number" id="velo-puissance" min="0"></label>
+        <label>Type de séance
+          <select id="velo-type">
+            <option value="Endurance">Endurance</option>
+            <option value="Fractionné">Fractionné</option>
+            <option value="Sortie longue">Sortie longue</option>
+            <option value="Récupération">Récupération</option>
+          </select>
+        </label>
+        <label>Ressenti (1 à 10) <input type="number" id="velo-ressenti" min="1" max="10"></label>
+        <label>Notes <textarea id="velo-notes" rows="2"></textarea></label>
+        <button id="velo-save-btn" class="btn primary">Enregistrer</button>
+        <button id="velo-cancel-btn" class="btn">Annuler</button>
+      </div>
+    </section>
+
+    <!-- Page chrono -->
+    <section id="page-chrono" class="page">
+      <h2>Chronomètre</h2>
+
+      <div class="card">
+        <h3>Pause entre les séries</h3>
+        <div class="chrono-display" id="chrono-display">00:00</div>
+        <div class="chrono-presets">
+          <button class="btn preset" data-sec="60">1 min</button>
+          <button class="btn preset" data-sec="90">1 min 30</button>
+          <button class="btn preset" data-sec="120">2 min</button>
+          <button class="btn preset" data-sec="180">3 min</button>
+        </div>
+        <div class="chrono-controls">
+          <button id="chrono-start" class="btn primary">Démarrer</button>
+          <button id="chrono-pause" class="btn">Pause</button>
+          <button id="chrono-reset" class="btn">Réinitialiser</button>
+        </div>
+        <p class="hint">Lancez le minuteur, puis verrouillez l'écran : le décompte continue et un signal sonore retentit à la fin. Laissez TriLog ouvert en arrière-plan (ne fermez pas l'onglet).</p>
+      </div>
+
+      <div class="card">
+        <h3>Fractionné</h3>
+        <div class="row2">
+          <label>Effort (s) <input type="number" id="int-work" value="30" min="1"></label>
+          <label>Repos (s) <input type="number" id="int-rest" value="30" min="1"></label>
+          <label>Répétitions <input type="number" id="int-rounds" value="8" min="1"></label>
+          <label>Préparation (s) <input type="number" id="int-prep" value="10" min="0"></label>
+        </div>
+        <div class="chrono-display small" id="int-display">Prêt ?</div>
+        <div class="chrono-controls">
+          <button id="int-start" class="btn primary">Démarrer</button>
+          <button id="int-stop" class="btn">Arrêter</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/supabase.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
