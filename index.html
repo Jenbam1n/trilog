@@ -38,58 +38,126 @@
     <button id="menu-btn" class="icon-btn" aria-label="Menu">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
     </button>
-    <span class="topbar-title">TriLog</span>
+    <button id="topbar-home" class="topbar-title" aria-label="Accueil">TriLog</button>
   </header>
+  <div id="arbo" class="arbo"></div>
 
   <div id="sidebar-backdrop" class="backdrop hidden"></div>
   <nav id="sidebar" class="sidebar">
     <div class="sidebar-header">TriLog</div>
     <a class="nav-item active" data-page="accueil">Accueil</a>
-    <a class="nav-item" data-page="musculation">Musculation</a>
+    <a class="nav-item nav-group" id="muscu-group">Musculation</a>
+    <div id="muscu-submenu" class="submenu">
+      <a class="nav-item sub-item" data-page="seances">Séances</a>
+      <a class="nav-item sub-item" data-page="modeles">Séances types</a>
+      <a class="nav-item sub-item" data-page="exercices">Exercices</a>
+    </div>
+    <a class="nav-item" data-page="chrono">Chronomètre</a>
     <a class="nav-item" data-page="course">Course</a>
     <a class="nav-item" data-page="velo">Vélo</a>
-    <a class="nav-item" data-page="chrono">Chronomètre</a>
     <div class="sidebar-spacer"></div>
     <a class="nav-item" id="logout-btn">Se déconnecter</a>
   </nav>
 
   <main id="content">
 
-    <!-- Page accueil -->
+    <!-- Accueil -->
     <section id="page-accueil" class="page active">
       <h2>Accueil</h2>
+      <div class="big-actions">
+        <button class="big-action" id="go-new-muscu">
+          <span class="big-icon">🏋️</span>
+          <span>Nouvelle séance<br>de musculation</span>
+        </button>
+        <button class="big-action" id="go-new-course">
+          <span class="big-icon">🏃</span>
+          <span>Nouvelle sortie<br>course</span>
+        </button>
+        <button class="big-action" id="go-new-velo">
+          <span class="big-icon">🚴</span>
+          <span>Nouvelle sortie<br>vélo</span>
+        </button>
+      </div>
       <div id="accueil-stats" class="cards"></div>
-      <p id="accueil-msg"></p>
     </section>
 
-    <!-- Page musculation -->
+    <!-- Musculation : page intermédiaire -->
     <section id="page-musculation" class="page">
       <h2>Musculation</h2>
-      <div id="muscu-seances-list"></div>
-      <button id="new-seance-btn" class="btn primary">Nouvelle séance</button>
-
-      <div id="muscu-seance-form" class="card hidden">
-        <h3 id="muscu-form-title">Nouvelle séance</h3>
-        <label>Date <input type="date" id="seance-date"></label>
-        <label>Type de séance
-          <select id="seance-type">
-            <option value="Push">Push</option>
-            <option value="Pull">Pull</option>
-            <option value="Legs">Legs</option>
-            <option value="Full body">Full body</option>
-            <option value="Autre">Autre</option>
-          </select>
-        </label>
-        <label>Ressenti global (1 à 10) <input type="number" id="seance-ressenti" min="1" max="10"></label>
-        <label>Notes <textarea id="seance-notes" rows="2"></textarea></label>
-        <button id="seance-save-btn" class="btn primary">Créer la séance</button>
-        <button id="seance-cancel-btn" class="btn">Annuler</button>
+      <div class="big-actions">
+        <button class="big-action" id="muscu-go-seances">
+          <span class="big-icon">📓</span>
+          <span>Séances</span>
+          <span class="big-sub">Historique des séances réalisées</span>
+        </button>
+        <button class="big-action" id="muscu-go-modeles">
+          <span class="big-icon">📋</span>
+          <span>Séances types</span>
+          <span class="big-sub">Modèles réutilisables</span>
+        </button>
+        <button class="big-action" id="muscu-go-exercices">
+          <span class="big-icon">💪</span>
+          <span>Exercices</span>
+          <span class="big-sub">Catalogue et fiches</span>
+        </button>
       </div>
-
-      <div id="muscu-editor" class="hidden"></div>
     </section>
 
-    <!-- Page course -->
+    <!-- Séances (historique) -->
+    <section id="page-seances" class="page">
+      <h2>Séances passées</h2>
+      <div id="muscu-seances-list"></div>
+    </section>
+
+    <!-- Saisie de séance : fixes, variables, validation -->
+    <section id="page-saisie" class="page">
+      <div id="saisie-container"></div>
+    </section>
+
+    <!-- Séance et note : détail d'une séance passée -->
+    <section id="page-seance-note" class="page">
+      <div id="seance-note-container"></div>
+    </section>
+
+    <!-- Fiche d'un exercice -->
+    <section id="page-exercice-fiche" class="page">
+      <div id="exercice-fiche-container"></div>
+    </section>
+
+    <!-- Modèles : liste -->
+    <section id="page-modeles" class="page">
+      <h2>Séances types</h2>
+      <div id="modeles-list"></div>
+      <div id="modeles-actions">
+        <button id="modele-new-btn" class="btn primary">Créer un modèle</button>
+        <button id="modele-from-seance-btn" class="btn">Créer depuis une séance</button>
+      </div>
+      <div id="modele-from-box" class="card hidden">
+        <h3>Depuis une séance passée</h3>
+        <label>Séance
+          <select id="from-seance-select"></select>
+        </label>
+        <label>Nom du modèle <input type="text" id="from-modele-nom" placeholder="Ex : Push standard"></label>
+        <button id="from-modele-go-btn" class="btn primary">Créer le modèle</button>
+        <button id="from-modele-cancel-btn" class="btn">Annuler</button>
+      </div>
+    </section>
+
+    <!-- Modèles : éditeur (Nom - Type puis exercices) -->
+    <section id="page-modeles-edit" class="page">
+      <div id="modeles-edit-container"></div>
+    </section>
+
+    <!-- Exercices -->
+    <section id="page-exercices" class="page">
+      <h2>Suivi des exercices</h2>
+      <div id="exercices-list"></div>
+      <button id="exercice-new-btn" class="btn primary">Nouvel exercice</button>
+      <button id="exercice-seed-btn" class="btn">Importer les exercices de départ</button>
+      <button id="exercice-types-btn" class="btn">Types de séance et groupes musculaires</button>
+    </section>
+
+    <!-- Course -->
     <section id="page-course" class="page">
       <h2>Course</h2>
       <div id="course-list"></div>
@@ -117,7 +185,7 @@
       </div>
     </section>
 
-    <!-- Page vélo -->
+    <!-- Vélo -->
     <section id="page-velo" class="page">
       <h2>Vélo</h2>
       <div id="velo-list"></div>
@@ -146,13 +214,13 @@
       </div>
     </section>
 
-    <!-- Page chrono -->
+    <!-- Chronomètre -->
     <section id="page-chrono" class="page">
       <h2>Chronomètre</h2>
 
       <div class="card">
         <h3>Pause entre les séries</h3>
-        <div class="chrono-display" id="chrono-display">00:00</div>
+        <div class="chrono-display" id="chrono-display">00:00.00</div>
         <div class="chrono-presets">
           <button class="btn preset" data-sec="60">1 min</button>
           <button class="btn preset" data-sec="90">1 min 30</button>
@@ -164,7 +232,7 @@
           <button id="chrono-pause" class="btn">Pause</button>
           <button id="chrono-reset" class="btn">Réinitialiser</button>
         </div>
-        <p class="hint">Lancez le minuteur, puis verrouillez l'écran : le décompte continue et un signal sonore retentit à la fin. Laissez TriLog ouvert en arrière-plan (ne fermez pas l'onglet).</p>
+        <p class="hint">Pendant une séance, utilisez plutôt le bouton ⏱ à côté de chaque série : il mesure le temps de repos réel, que « Reprise d'exercice » enregistre dans la série.</p>
       </div>
 
       <div class="card">
@@ -184,6 +252,13 @@
     </section>
 
   </main>
+
+  <!-- Barre de repos flottante (séance en cours) -->
+  <div id="rest-bar" class="rest-bar hidden">
+    <span id="rest-label">Repos</span>
+    <span id="rest-sec">00:00.00</span>
+    <button id="rest-reprise" class="btn primary">Reprise d'exercice</button>
+  </div>
 </div>
 
 <script src="app.js"></script>

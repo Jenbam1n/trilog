@@ -6,6 +6,7 @@
   --primary: #1d4ed8;
   --border: #e2e8f0;
   --danger: #dc2626;
+  --ok: #16a34a;
 }
 
 * { box-sizing: border-box; }
@@ -14,7 +15,7 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   background: var(--bg);
   color: var(--text);
-  padding-bottom: 40px;
+  padding-bottom: 90px;
 }
 .hidden { display: none !important; }
 
@@ -47,6 +48,11 @@ input, select, textarea {
   background: #fff;
   color: var(--text);
 }
+input:disabled, select:disabled {
+  background: #eef2f7;
+  color: #94a3b8;
+  cursor: not-allowed;
+}
 .error { color: var(--danger); min-height: 18px; font-size: 13px; margin-bottom: 0; }
 
 /* Boutons */
@@ -64,6 +70,7 @@ input, select, textarea {
 }
 .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
 .btn.small { padding: 6px 10px; font-size: 13px; }
+.btn.tiny { padding: 5px 7px; font-size: 13px; margin: 0; }
 .btn.danger { color: var(--danger); }
 
 /* Barre supérieure et menu latéral */
@@ -79,6 +86,30 @@ input, select, textarea {
   z-index: 30;
 }
 .topbar-title { font-weight: 700; font-size: 17px; margin-left: 10px; }
+button.topbar-title { background: none; border: none; color: #fff; cursor: pointer; padding: 0; }
+
+/* Arborescence de navigation sous l'en-tête */
+.arbo {
+  position: fixed;
+  top: 54px; left: 0; right: 0;
+  background: #0f172a;
+  color: #94a3b8;
+  font-size: 11px;
+  padding: 5px 14px;
+  z-index: 29;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+  border-top: 1px solid rgba(255,255,255,.08);
+}
+.arbo .sep { color: #475569; }
+.arbo button {
+  background: none; border: none; padding: 0;
+  font-size: 11px; font-weight: 600; color: #cbd5e1; cursor: pointer;
+}
+.arbo button:active { color: #fff; }
+.arbo .lbl { color: #64748b; font-weight: 600; }
 .icon-btn { background: none; border: none; color: #fff; cursor: pointer; padding: 6px; }
 
 .sidebar {
@@ -93,16 +124,24 @@ input, select, textarea {
   display: flex;
   flex-direction: column;
   padding-top: 8px;
+  overflow-y: auto;
 }
 .sidebar.open { transform: translateX(0); }
 .sidebar-header { font-weight: 700; font-size: 18px; padding: 16px 20px; color: #fff; }
 .nav-item {
+  display: block;
   padding: 13px 20px;
   color: #cbd5e1;
   cursor: pointer;
   text-decoration: none;
+  width: 100%;
+  border-bottom: 1px solid rgba(255,255,255,.06);
 }
 .nav-item.active, .nav-item:active { background: #1e293b; color: #fff; }
+.chevron { float: right; }
+.submenu { display: none; background: #0b1526; }
+.submenu.open { display: block; }
+.sub-item { padding-left: 36px !important; font-size: 14px; }
 .sidebar-spacer { flex: 1; }
 .backdrop {
   position: fixed; inset: 0;
@@ -110,11 +149,93 @@ input, select, textarea {
   z-index: 35;
 }
 
-main { padding: 68px 14px 20px; max-width: 720px; margin: 0 auto; }
+main { padding: 92px 14px 20px; max-width: 720px; margin: 0 auto; }
 .page { display: none; }
 .page.active { display: block; }
 h2 { margin: 8px 0 14px; }
 h3 { margin: 0 0 8px; }
+
+/* Fil d'Ariane des étapes */
+.breadcrumb {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--muted);
+  margin-bottom: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.breadcrumb .step {
+  background: none;
+  border: none;
+  padding: 2px 0;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--muted);
+  cursor: pointer;
+}
+.breadcrumb .step.current { color: var(--primary); font-weight: 700; }
+.breadcrumb .step.done { color: var(--ok); }
+.breadcrumb .sep { color: #cbd5e1; }
+
+/* En-tête de page avec bouton d'ajout */
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: var(--bg);
+  position: sticky;
+  top: 76px;
+  z-index: 20;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+.page-header h2 { margin: 4px 0; }
+
+/* Pied de page collant (valider / enregistrer) */
+.page-footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg);
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  margin-top: 14px;
+  z-index: 20;
+}
+.page-footer .btn { width: 100%; margin: 0; font-size: 17px; padding: 13px; }
+.page-footer .btn + .btn { margin-top: 8px; }
+
+/* Accueil et choix : gros boutons d'action */
+.big-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.big-actions.two { grid-template-columns: 1fr 1fr; }
+.big-action {
+  border: none;
+  border-radius: 16px;
+  background: #0f172a;
+  color: #fff;
+  padding: 20px 8px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+  cursor: pointer;
+  text-align: center;
+}
+.big-action:active { background: var(--primary); }
+.big-icon { display: block; font-size: 30px; margin-bottom: 8px; }
+.big-sub { display: block; font-size: 12px; font-weight: 400; color: #cbd5e1; margin-top: 6px; }
 
 .card {
   background: var(--card);
@@ -141,7 +262,22 @@ h3 { margin: 0 0 8px; }
 .list-item .t { font-weight: 600; }
 .list-item .s { color: var(--muted); font-size: 13px; }
 
-/* Éditeur musculation */
+/* Éléments de liste cliquables (séances, exercices) */
+.list-item.list-btn { cursor: pointer; }
+.list-item.list-btn:active { background: #eef2ff; border-color: var(--primary); }
+.list-item.list-btn .chev { color: var(--muted); font-size: 20px; font-weight: 700; }
+.list-item .del {
+  background: none;
+  border: none;
+  color: var(--danger);
+  font-size: 22px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 8px;
+  line-height: 1;
+}
+
+/* Bloc exercice : en-tête, corps, pied */
 .exercice-bloc { margin-top: 16px; }
 .exercice-head {
   display: flex;
@@ -149,28 +285,155 @@ h3 { margin: 0 0 8px; }
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
 }
+.exercice-foot {
+  border-top: 1px solid var(--border);
+  padding-top: 4px;
+  margin-top: 8px;
+}
+.exercice-foot .foot-head {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+}
+.foot-toggle {
+  background: none;
+  border: none;
+  padding: 4px 0;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--muted);
+  cursor: pointer;
+}
+.foot-toggle:active { color: var(--primary); }
+.head-actions { display: flex; gap: 6px; align-items: center; }
+
+/* Volets repliables (blocs d'exercice) */
+.exo-toggle {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+}
+.exo-toggle .chev { color: var(--muted); font-size: 11px; }
+.exercice-bloc.collapsed .exercice-body,
+.exercice-bloc.collapsed .exercice-foot,
+.exercice-bloc.collapsed .add-serie { display: none; }
 .serie-row {
   display: grid;
-  grid-template-columns: 70px 90px 70px 90px 24px;
-  gap: 6px;
+  grid-template-columns: 44px 72px 60px 62px 32px 32px 24px 24px;
+  gap: 4px;
   align-items: center;
   margin-top: 8px;
 }
-.serie-row input { padding: 8px; margin-top: 0; }
-.serie-row .pal { font-size: 12px; color: var(--muted); text-align: center; }
+.serie-row.modele-row {
+  grid-template-columns: 44px 72px 60px 72px 32px 24px;
+}
+.serie-row input { padding: 8px 6px; margin-top: 0; font-size: 15px; }
+.serie-row .pal { font-size: 11px; color: var(--muted); text-align: center; line-height: 1.2; }
 .serie-row .del { background: none; border: none; color: var(--danger); font-size: 18px; cursor: pointer; }
+.serie-row .ok-wrap { display: flex; justify-content: center; }
+.ok-btn { background: none; border: none; color: var(--ok); font-size: 18px; font-weight: 700; cursor: pointer; line-height: 1; }
+/* Séries issues d'une séance type : valeurs Objectif en bleu ciel, non validées */
+.serie-row.objectif input, .serie-row.objectif select {
+  background: #e0f2fe;
+  border-color: #7dd3fc;
+  color: #075985;
+  font-weight: 600;
+}
 .hint { font-size: 12px; color: var(--muted); }
+
+/* Coches Oui / Non (exercice unilatéral) */
+.coches { display: flex; gap: 8px; margin-top: 4px; }
+.coches .coche {
+  flex: 1;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.coches .coche.actif { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+/* Liens dans la fiche d'exercice */
+.lien-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; }
+.lien-row a.btn { flex: 1; margin: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lien-row .del { font-size: 20px; padding: 2px 6px; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+
+/* Récapitulatif de validation */
+.recap-ok { color: var(--ok); font-weight: 700; }
+.recap-bad { color: var(--danger); font-weight: 700; margin-bottom: 4px; }
+.recap-exo { font-weight: 600; margin: 8px 0 2px; }
+.recap-list { margin: 0 0 6px 18px; padding: 0; color: var(--danger); }
+.recap-list li { margin: 2px 0; }
+
+/* Page Séance et note */
+.sn-exo { margin: 10px 0 2px; }
+.sn-exo:first-child { margin-top: 2px; }
+.sn-list { margin: 0 0 6px 18px; padding: 0; }
+.sn-list li { margin: 2px 0; }
+
+/* Popup */
+.popup-backdrop {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,.5);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.popup {
+  background: #fff;
+  border-radius: 16px;
+  padding: 20px;
+  width: 100%;
+  max-width: 380px;
+}
+.popup .btn.block { display: block; width: 100%; margin: 10px 0 0; }
+.popup h3 { margin-top: 0; }
+
+/* Barre de repos flottante */
+.rest-bar {
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  background: #0f172a;
+  color: #fff;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  z-index: 50;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.rest-bar .btn { margin: 0; }
 
 /* Chronomètre */
 .chrono-display {
-  font-size: 56px;
+  font-size: 52px;
   font-weight: 700;
   text-align: center;
   font-variant-numeric: tabular-nums;
   margin: 10px 0;
 }
-.chrono-display.small { font-size: 36px; }
+.chrono-display.small { font-size: 32px; }
 .chrono-presets { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .chrono-controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
