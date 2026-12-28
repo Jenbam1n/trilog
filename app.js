@@ -114,6 +114,20 @@ async function countRows(table, qs) {
    ============================================ */
 const $ = (id) => document.getElementById(id);
 
+/* Remise en haut de la page active (la fenêtre ne défile plus : seul main défile) */
+function scrollTopPage() {
+  const m = $('content');
+  if (m) m.scrollTo(0, 0);
+}
+
+/* Mode une page : neutralise le zoom à deux doigts et le double tap (iOS comme Android) */
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+document.addEventListener('gesturechange', (e) => e.preventDefault());
+document.addEventListener('touchmove', (e) => {
+  if (e.touches && e.touches.length > 1) e.preventDefault();
+}, { passive: false });
+document.addEventListener('dblclick', (e) => e.preventDefault());
+
 function fmtDate(iso) {
   const d = new Date(iso + (iso.length === 10 ? 'T12:00:00' : ''));
   return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -158,7 +172,7 @@ function attachBreadcrumbNav() {
       if (n === 1) renderFixe();
       else if (n === 2) { stopRest(false); await gotoVariables(); }
       else if (n === 3) { stopRest(false); renderValidation(); }
-      window.scrollTo(0, 0);
+      scrollTopPage();
     });
   });
 }
@@ -267,6 +281,121 @@ function openChoixPopup(titre, actions) {
   }));
 }
 
+/* Popup de confirmation avec boutons Oui / Non */
+function openConfirmPopup(titre, onOui) {
+  const existing = document.getElementById('popup-confirm');
+  if (existing) existing.remove();
+  const div = document.createElement('div');
+  div.className = 'popup-backdrop';
+  div.id = 'popup-confirm';
+  div.innerHTML = `<div class="popup">
+    <h3>${titre}</h3>
+    <button type="button" class="btn primary block" id="confirm-oui">Oui</button>
+    <button type="button" class="btn block" id="confirm-non">Non</button>
+  </div>`;
+  document.body.appendChild(div);
+  div.addEventListener('click', (e) => { if (e.target === div) div.remove(); });
+  $('confirm-non').addEventListener('click', () => div.remove());
+  $('confirm-oui').addEventListener('click', () => { div.remove(); onOui(); });
+}
+
+/* Popup d'information sur un exercice (description, groupe, liens) */
+function openExoInfoPopup(exId) {
+  const ex = catalogue.find(e => e.id === Number(exId));
+  if (!ex) return;
+  const existing = document.getElementById('popup-exoinfo');
+  if (existing) existing.remove();
+  const liens = Array.isArray(ex.liens) ? ex.liens.slice() : [];
+  const div = document.createElement('div');
+  div.className = 'popup-backdrop';
+  div.id = 'popup-exoinfo';
+  div.innerHTML = `<div class="popup">
+    <h3>${esc(ex.nom)}</h3>
+    <p class="hint">${esc(ex.groupe_musculaire || 'Groupe musculaire non renseigné')}${ex.unilateral ? ' - unilatéral (G/D)' : ''}</p>
+    ${ex.description ? `<p class="exoinfo-desc">${esc(ex.description)}</p>` : ''}
+    ${ex.note ? `<p class="exoinfo-desc">${esc(ex.note)}</p>` : ''}
+    ${liens.length ? `<label>Liens</label>` + liens.map(u =>
+      `<a class="btn small block" href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>`).join('') : ''}
+    <button type="button" class="btn block" id="exoinfo-close">Fermer</button>
+  </div>`;
+  document.body.appendChild(div);
+  div.addEventListener('click', (e) => { if (e.target === div) div.remove(); });
+  $('exoinfo-close').addEventListener('click', () => div.remove());
+}
+
+/* Déplacement des exercices : glisser la poignée ☰, les blocs s'écartent en douceur.
+   applyOrder(indexDepart, indexArrivee) réordonne les données puis réaffiche la page. */
+function attachExoDrag(box, applyOrder) {
+  let drag = null;
+  box.querySelectorAll('.drag-handle').forEach(h => {
+    h.addEventListener('pointerdown', (e) => {
+      if (drag) return;
+      const bloc = h.closest('.exercice-bloc');
+      const all = [...box.querySelectorAll('.exercice-bloc')];
+      if (!bloc || all.length < 2) return;
+      const m = $('content');
+      const startScroll = m ? m.scrollTop : 0;
+      const baseDocTops = all.map(b => b.getBoundingClientRect().top + startScroll);
+      drag = {
+        bloc, all, m, startScroll,
+        index: all.indexOf(bloc), target: all.indexOf(bloc),
+        startY: e.clientY, dy: 0,
+        h: bloc.offsetHeight,
+        baseDocTops,
+      };
+      e.preventDefault();
+      try { h.setPointerCapture(e.pointerId); } catch (err) {}
+      bloc.classList.add('dragging');
+      bloc.style.setProperty('--dy', '0px');
+    });
+    h.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const d = drag;
+      const scrollDelta = d.m ? (d.m.scrollTop - d.startScroll) : 0;
+      d.dy = e.clientY - d.startY;
+      d.bloc.style.setProperty('--dy', (d.dy + scrollDelta) + 'px');
+      /* défilement automatique quand la poignée approche du haut ou du bas */
+      if (d.m) {
+        if (e.clientY < 90) d.m.scrollTop -= Math.max(3, (90 - e.clientY) / 5);
+        else if (e.clientY > window.innerHeight - 90) d.m.scrollTop += Math.max(3, (e.clientY - (window.innerHeight - 90)) / 5);
+      }
+      /* position d'accueil : nombre de blocs dont le centre est au-dessus du bloc déplacé */
+      const centreDoc = d.baseDocTops[d.index] + d.h / 2 + d.dy;
+      let avant = 0;
+      for (let i = 0; i < d.all.length; i++) {
+        if (i === d.index) continue;
+        if (centreDoc > d.baseDocTops[i] + d.all[i].offsetHeight / 2) avant++;
+      }
+      d.target = avant;
+      /* les autres blocs s'écartent pour laisser la place */
+      let gap = 12;
+      if (d.all.length > 1) {
+        const tops = d.baseDocTops.slice().sort((a, b) => a - b);
+        gap = Math.max(6, tops[1] - tops[0] - d.all[0].offsetHeight);
+      }
+      const step = d.h + gap;
+      d.all.forEach((b, i) => {
+        if (b === d.bloc) return;
+        let off = 0;
+        if (i > d.index && i <= d.target) off = -step;
+        else if (i < d.index && i >= d.target) off = step;
+        b.style.transform = off ? 'translateY(' + off + 'px)' : '';
+      });
+    });
+    const fin = () => {
+      if (!drag) return;
+      const d = drag;
+      drag = null;
+      d.bloc.classList.remove('dragging');
+      d.bloc.style.setProperty('--dy', '0px');
+      d.all.forEach(b => { b.style.transform = ''; });
+      if (d.target !== d.index) applyOrder(d.index, d.target);
+    };
+    h.addEventListener('pointerup', fin);
+    h.addEventListener('pointercancel', fin);
+  });
+}
+
 /* ============================================
    Navigation
    ============================================ */
@@ -306,7 +435,7 @@ function showPage(name) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   $('page-' + name).classList.add('active');
   keepAwake(name === 'saisie' || name === 'chrono');
-  window.scrollTo(0, 0);
+  scrollTopPage();
   if (name === 'accueil') loadAccueil();
   if (name === 'seances') loadSeances();
   if (name === 'modeles') loadModeles();
@@ -425,12 +554,18 @@ async function loadCatalogue() {
 
 function renumberSeries() {
   /* numérotation des séries principales uniquement : S1, S2, S3...
-     les dégressifs restent en base (palier_degressif) mais ne sont ni numérotés ni affichés */
+     les dégressifs restent en base (palier_degressif) mais ne sont ni numérotés ni affichés.
+     Exercice unilatéral : une série = une paire de lignes G/D qui portent le même numéro. */
   const ids = [...new Set(saisieState.series.map(r => r.exercice_id))];
   for (const exId of ids) {
+    const ex = catalogue.find(e => e.id === exId);
+    const unilat = !!(ex && ex.unilateral);
     let n = 0;
     saisieState.series.filter(r => r.exercice_id === exId).forEach(r => {
-      if (r.palier_degressif === 0) { n++; r.numero_serie = n; }
+      if (r.palier_degressif !== 0) return;
+      if (!unilat) { n++; r.numero_serie = n; return; }
+      if (r.cote === 'droite' && n > 0) r.numero_serie = n;
+      else { n++; r.numero_serie = n; }
     });
   }
 }
@@ -490,7 +625,7 @@ async function renderFixe() {
     saisieState.date = $('fixe-date').value || todayISO();
     if (!saisieState.modeleId) saisieState.type = $('fixe-type').value;
     await gotoVariables();
-    window.scrollTo(0, 0);
+    scrollTopPage();
   });
   attachBreadcrumbNav();
 }
@@ -505,7 +640,7 @@ function renderVariables() {
   let html = `${breadcrumb('Saisie des variables')}
   <div class="page-header">
     <h2>${esc(saisieTitre())}</h2>
-    <button class="btn primary add-exo-btn" id="header-add-ex">+ Exercice</button>
+    <button class="btn primary add-exo-btn" id="header-add-ex">Ajouter</button>
   </div>`;
 
   for (const exId of exos) {
@@ -514,29 +649,37 @@ function renderVariables() {
     const plie = !!s.closed[exId];
     html += `<div class="card exercice-bloc ${plie ? 'collapsed' : ''}" data-exbloc="${exId}">
       <div class="exercice-head">
-        <button type="button" class="exo-toggle" data-togglebloc="${exId}"><span class="chev">${plie ? '▸' : '▾'}</span>${ex ? esc(ex.nom) : 'Exercice ' + exId}</button>
+        <button type="button" class="drag-handle" data-dragexo="${exId}" title="Déplacer l'exercice">☰</button>
+        <button type="button" class="exo-toggle" data-togglebloc="${exId}">${ex ? esc(ex.nom) : 'Exercice ' + exId}</button>
         <span class="head-actions">
-          <button class="btn small add-serie" data-ex="${exId}">+</button>
+          <button class="btn tiny info-btn" data-infoexo="${exId}" title="Informations sur l'exercice">ℹ</button>
+          <button class="btn tiny add-serie" data-ex="${exId}" title="Ajouter une série">+</button>
+          <button class="exo-del" data-delexo="${exId}" title="Supprimer l'exercice">×</button>
         </span>
       </div>
       <div class="exercice-body">`;
     const unilat = !!(ex && ex.unilateral);
+    /* le numéro de série n'apparaît que sur la première ligne de la série :
+       si cette ligne vient à disparaître, la suivante devient la première et le reprend */
+    const numerosAffiches = {};
     rows.forEach(r => {
       const idx = s.series.indexOf(r);
-      const pal = (r.palier_degressif === 0 ? 'S' + r.numero_serie : '') + (r.repos_reel_s ? (r.palier_degressif === 0 ? '<br>' : '') + r.repos_reel_s + 's' : '');
+      let numLabel = '';
+      if (r.palier_degressif === 0 && !numerosAffiches[r.numero_serie]) {
+        numerosAffiches[r.numero_serie] = true;
+        numLabel = 'S' + r.numero_serie;
+      }
+      const pal = numLabel + (r.repos_reel_s ? (numLabel ? '<br>' : '') + r.repos_reel_s + 's' : '');
+      const coteL = unilat ? (r.cote === 'droite' ? 'D' : (r.cote === 'gauche' ? 'G' : '')) : '';
       html += `<div class="serie-row ${r.objectif ? 'objectif' : ''}">
         <span class="pal">${pal}</span>
-        <input type="number" inputmode="decimal" step="0.1" placeholder="kg" value="${r.poids_kg ?? ''}" data-idx="${idx}" data-f="poids_kg">
+        <span class="cote">${coteL}</span>
+        <input type="text" inputmode="decimal" placeholder="kg" value="${r.poids_kg === 0 ? 'PDC' : (r.poids_kg ?? '')}" data-idx="${idx}" data-f="poids_kg">
         <input type="number" inputmode="numeric" placeholder="rep" value="${r.repetitions ?? ''}" data-idx="${idx}" data-f="repetitions">
-        ${unilat ? `<select data-idx="${idx}" data-f="cote">
-          <option value="">Côté</option>
-          <option value="gauche" ${r.cote === 'gauche' ? 'selected' : ''}>G</option>
-          <option value="droite" ${r.cote === 'droite' ? 'selected' : ''}>D</option>
-        </select>` : `<span></span>`}
         <button class="btn tiny rest-btn" data-rest="${idx}" title="Mesurer le repos">⏱</button>
         <button class="btn tiny deg-btn" data-deg="${idx}" title="Ajouter un dégressif">+</button>
-        <span class="ok-wrap">${r.objectif ? `<button class="ok-btn" data-ok="${idx}" title="Valider la série">✓</button>` : ''}</span>
         <button class="del" data-del="${idx}" title="Supprimer la série">×</button>
+        <span class="ok-wrap">${r.objectif ? `<button class="ok-btn" data-ok="${idx}" title="Valider la série">✓</button>` : ''}</span>
       </div>`;
     });
     html += `</div>
@@ -559,7 +702,13 @@ function renderVariables() {
 
   $('header-add-ex').addEventListener('click', () => {
     openExercicePopup((id) => {
-      s.series.push({ exercice_id: id, palier_degressif: 0, echec: false });
+      const ex = catalogue.find(e => e.id === id);
+      if (ex && ex.unilateral) {
+        s.series.push({ exercice_id: id, palier_degressif: 0, cote: 'gauche', echec: false });
+        s.series.push({ exercice_id: id, palier_degressif: 0, cote: 'droite', echec: false });
+      } else {
+        s.series.push({ exercice_id: id, palier_degressif: 0, echec: false });
+      }
       renumberSeries();
       renderVariables();
     }, s.type);
@@ -569,18 +718,48 @@ function renderVariables() {
     s.closed[id] = !s.closed[id];
     const bloc = b.closest('.exercice-bloc');
     bloc.classList.toggle('collapsed', s.closed[id]);
-    bloc.querySelector('.chev').textContent = s.closed[id] ? '▸' : '▾';
   }));
   box.querySelectorAll('[data-footoggle]').forEach(b => b.addEventListener('click', () => {
     const id = b.dataset.footoggle;
     s.footOpen[id] = !s.footOpen[id];
     b.closest('.exercice-foot').querySelector('.foot-fields').classList.toggle('hidden', !s.footOpen[id]);
   }));
+  /* Informations sur l'exercice (popup) */
+  box.querySelectorAll('[data-infoexo]').forEach(b => b.addEventListener('click', () => {
+    openExoInfoPopup(Number(b.dataset.infoexo));
+  }));
+  /* Croix rouge : suppression de l'exercice entier */
+  box.querySelectorAll('[data-delexo]').forEach(b => b.addEventListener('click', () => {
+    const exId = Number(b.dataset.delexo);
+    const ex = catalogue.find(e => e.id === exId);
+    openConfirmPopup('Supprimer l\'exercice ?', () => {
+      s.series = s.series.filter(r => r.exercice_id !== exId);
+      delete s.closed[exId];
+      delete s.footOpen[exId];
+      renumberSeries();
+      renderVariables();
+    });
+  }));
+  /* Réordonner les exercices en glissant la poignée ☰ */
+  attachExoDrag(box, (from, to) => {
+    const order = [...new Set(s.series.map(r => r.exercice_id))];
+    const [id] = order.splice(from, 1);
+    order.splice(to, 0, id);
+    s.series = order.flatMap(ex => s.series.filter(r => r.exercice_id === ex));
+    renumberSeries();
+    renderVariables();
+  });
   box.querySelectorAll('input[data-idx], select[data-idx]').forEach(el => {
     el.addEventListener('input', () => {
       const r = s.series[Number(el.dataset.idx)];
       let v = el.value;
-      if (el.dataset.f === 'poids_kg' || el.dataset.f === 'repetitions') v = v === '' ? null : Number(v);
+      if (el.dataset.f === 'poids_kg') {
+        if (v === '') v = null;
+        else if (String(v).trim().toLowerCase() === 'pdc') v = 0;
+        else { const n = Number(String(v).replace(',', '.')); v = isNaN(n) ? null : n; }
+      } else if (el.dataset.f === 'repetitions') {
+        v = v === '' ? null : Number(v);
+      }
       r[el.dataset.f] = v;
       /* toute modification transforme l'objectif en valeur définitive */
       if (r.objectif) {
@@ -598,20 +777,51 @@ function renderVariables() {
     renderVariables();
   }));
   box.querySelectorAll('button[data-del]').forEach(b => b.addEventListener('click', () => {
-    s.series.splice(Number(b.dataset.del), 1);
-    renumberSeries();
-    renderVariables();
+    const idx = Number(b.dataset.del);
+    const r = s.series[idx];
+    const ex = catalogue.find(e => e.id === r.exercice_id);
+    const unilat = !!(ex && ex.unilateral);
+    const msg = r.palier_degressif === 0 ? 'Supprimer la série ?' : 'Supprimer le dégressif ?';
+    openConfirmPopup(msg, () => {
+      if (unilat) {
+        /* une série unilatérale = deux lignes G/D : supprimer la paire entière */
+        const memes = s.series.map((x, i) => ({ x, i }))
+          .filter(o => o.x.exercice_id === r.exercice_id && o.x.palier_degressif === r.palier_degressif);
+        const pos = memes.findIndex(o => o.i === idx);
+        const debutPair = pos % 2 === 0 ? pos : pos - 1;
+        memes.slice(debutPair, debutPair + 2).map(o => o.i).sort((a, b2) => b2 - a)
+          .forEach(i => s.series.splice(i, 1));
+      } else {
+        s.series.splice(idx, 1);
+      }
+      renumberSeries();
+      renderVariables();
+    });
   }));
   box.querySelectorAll('.add-serie').forEach(b => b.addEventListener('click', () => {
-    s.series.push({ exercice_id: Number(b.dataset.ex), palier_degressif: 0, echec: false });
+    const exId = Number(b.dataset.ex);
+    const ex = catalogue.find(e => e.id === exId);
+    if (ex && ex.unilateral) {
+      s.series.push({ exercice_id: exId, palier_degressif: 0, cote: 'gauche', echec: false });
+      s.series.push({ exercice_id: exId, palier_degressif: 0, cote: 'droite', echec: false });
+    } else {
+      s.series.push({ exercice_id: exId, palier_degressif: 0, echec: false });
+    }
     renumberSeries();
     renderVariables();
   }));
   box.querySelectorAll('.deg-btn').forEach(b => b.addEventListener('click', () => {
     const idx = Number(b.dataset.deg);
     const src = s.series[idx];
+    const ex = catalogue.find(e => e.id === src.exercice_id);
     const p = Math.max(0, ...s.series.filter(r => r.exercice_id === src.exercice_id).map(r => r.palier_degressif)) + 1;
-    s.series.splice(idx + 1, 0, { exercice_id: src.exercice_id, palier_degressif: p, echec: false });
+    if (ex && ex.unilateral) {
+      s.series.splice(idx + 1, 0,
+        { exercice_id: src.exercice_id, palier_degressif: p, cote: 'gauche', echec: false },
+        { exercice_id: src.exercice_id, palier_degressif: p, cote: 'droite', echec: false });
+    } else {
+      s.series.splice(idx + 1, 0, { exercice_id: src.exercice_id, palier_degressif: p, echec: false });
+    }
     renumberSeries();
     renderVariables();
   }));
@@ -631,7 +841,7 @@ function renderVariables() {
   $('valider-seance-btn').addEventListener('click', () => {
     stopRest(false);
     renderValidation();
-    window.scrollTo(0, 0);
+    scrollTopPage();
   });
   attachBreadcrumbNav();
 }
@@ -652,7 +862,6 @@ function buildRecap() {
       if (r.objectif) manques.push('objectif non validé (modifiez la série ou cochez-la)');
       if (r.poids_kg === null || r.poids_kg === undefined) manques.push('pas de poids');
       if (r.repetitions === null || r.repetitions === undefined) manques.push('pas de répétition');
-      if (unilat && !r.cote) manques.push('pas de côté');
       if (!manques.length) return;
       let texte;
       if (manques.length === 1) texte = manques[0] + ' indiqué';
@@ -821,12 +1030,13 @@ function renderSeanceNote() {
     corpsSeance += `<p class="sn-exo"><strong>${ex ? esc(ex.nom) : 'Exercice ' + exId}</strong></p>
       <ul class="sn-list">` + principales.map((r, i) => {
         const vals = [
-          r.poids_kg != null ? r.poids_kg + ' kg' : null,
+          r.poids_kg === 0 ? 'PDC' : (r.poids_kg != null ? r.poids_kg + ' kg' : null),
           r.repetitions != null ? '×' + r.repetitions : null,
           r.cote === 'gauche' ? 'gauche' : (r.cote === 'droite' ? 'droite' : null),
           r.repos_reel_s != null ? 'repos ' + r.repos_reel_s + ' s' : null,
         ].filter(Boolean).join(', ');
-        return `<li>Série ${i + 1} : ${vals || 'non renseignée'}</li>`;
+        const letter = r.cote === 'gauche' ? ' G' : (r.cote === 'droite' ? ' D' : '');
+        return `<li>Série ${r.numero_serie || (i + 1)}${letter} : ${vals || 'non renseignée'}</li>`;
       }).join('') + `</ul>`;
   }
 
@@ -908,6 +1118,13 @@ async function dupliquerSeance(seance) {
 /* ============================================
    Séances (historique)
    ============================================ */
+$('seances-new-btn').addEventListener('click', async () => {
+  saisieState = { seanceId: null, date: todayISO(), type: 'Push', nomModele: null, modeleId: null, ressenti: null, notes: '', series: [] };
+  await loadCatalogue();
+  showPage('saisie');
+  renderFixe();
+});
+
 async function loadSeances() {
   let seances;
   try {
@@ -1067,10 +1284,14 @@ function renderModeleEdit() {
   if (!me.closed) me.closed = {};
   me.contenu.forEach((bloc, bi) => {
     const plie = !!me.closed[bi];
-    html += `<div class="card exercice-bloc ${plie ? 'collapsed' : ''}">
+    html += `<div class="card exercice-bloc ${plie ? 'collapsed' : ''}" data-exbloc="${bi}">
       <div class="exercice-head">
-        <button type="button" class="exo-toggle" data-togglebloc="${bi}"><span class="chev">${plie ? '▸' : '▾'}</span>${esc(bloc.nom || 'Exercice')}</button>
-        <span class="head-actions"><button class="btn small add-serie" data-addserie="${bi}">+</button></span>
+        <button type="button" class="drag-handle" data-dragexo="${bi}" title="Déplacer l'exercice">☰</button>
+        <button type="button" class="exo-toggle" data-togglebloc="${bi}">${esc(bloc.nom || 'Exercice')}</button>
+        <span class="head-actions">
+          <button class="btn tiny info-btn" data-infoexo="${bloc.exercice_id}" title="Informations sur l'exercice">ℹ</button>
+          <button class="btn tiny add-serie" data-addserie="${bi}" title="Ajouter une série">+</button>
+        </span>
       </div>
       <div class="exercice-body">`;
     bloc.series.forEach((s, si) => {
@@ -1112,21 +1333,33 @@ function renderModeleEdit() {
     me.closed[bi] = !me.closed[bi];
     const bloc = b.closest('.exercice-bloc');
     bloc.classList.toggle('collapsed', me.closed[bi]);
-    bloc.querySelector('.chev').textContent = me.closed[bi] ? '▸' : '▾';
   }));
+  box.querySelectorAll('[data-infoexo]').forEach(b => b.addEventListener('click', () => {
+    openExoInfoPopup(Number(b.dataset.infoexo));
+  }));
+  attachExoDrag(box, (from, to) => {
+    const [b] = me.contenu.splice(from, 1);
+    me.contenu.splice(to, 0, b);
+    renderModeleEdit();
+  });
   box.querySelectorAll('button[data-addserie]').forEach(b => b.addEventListener('click', () => {
     me.contenu[Number(b.dataset.addserie)].series.push({ palier: 0, poids: null, reps: null, repos: null });
     renderModeleEdit();
   }));
   box.querySelectorAll('button[data-delexo]').forEach(b => b.addEventListener('click', () => {
-    me.contenu.splice(Number(b.dataset.delexo), 1);
-    renderModeleEdit();
+    const bi = Number(b.dataset.delexo);
+    openConfirmPopup('Supprimer l\'exercice ?', () => {
+      me.contenu.splice(bi, 1);
+      renderModeleEdit();
+    });
   }));
   box.querySelectorAll('button[data-delserie]').forEach(b => b.addEventListener('click', () => {
     const [bi, si] = b.dataset.delserie.split(':').map(Number);
-    me.contenu[bi].series.splice(si, 1);
-    if (!me.contenu[bi].series.length) me.contenu.splice(bi, 1);
-    renderModeleEdit();
+    openConfirmPopup('Supprimer la série ?', () => {
+      me.contenu[bi].series.splice(si, 1);
+      if (!me.contenu[bi].series.length) me.contenu.splice(bi, 1);
+      renderModeleEdit();
+    });
   }));
   $('modele-back-btn').addEventListener('click', () => { modeleEdit = null; showPage('modeles'); });
   $('modele-save-btn').addEventListener('click', async () => {
