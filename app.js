@@ -77,10 +77,21 @@ async function selectRows(table, qs) {
   return res.json();
 }
 async function insertRows(table, obj) {
+  /* Envoi groupé : toutes les lignes doivent avoir exactement les mêmes clés (PostgREST).
+     On complète donc les clés manquantes avec null pour uniformiser le tableau. */
+  let payload = obj;
+  if (Array.isArray(obj) && obj.length) {
+    const keys = [...new Set(obj.flatMap(o => Object.keys(o)))];
+    payload = obj.map(o => {
+      const ligne = {};
+      keys.forEach(k => { ligne[k] = o[k] === undefined ? null : o[k]; });
+      return ligne;
+    });
+  }
   const res = await apiFetch(REST + '/' + table, {
     method: 'POST',
     headers: { Prefer: 'return=representation' },
-    body: JSON.stringify(obj),
+    body: JSON.stringify(payload),
   });
   if (!res.ok) { const t = await res.text(); throw new Error('enregistrement ' + table + ' : ' + t.slice(0, 200)); }
   const arr = await res.json();
@@ -139,6 +150,16 @@ function minToHMin(min) {
 }
 function esc(s) { return String(s == null ? '' : s).replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
 
+/* Côté G/D : normalise les formats rencontrés en base (« G »/« D », « g »/« d »,
+   « gauche »/« droite ») vers « gauche »/« droite », ou null si absent. */
+function normCote(c) {
+  if (c == null) return null;
+  const v = String(c).trim().toLowerCase();
+  if (v === 'g' || v === 'gauche') return 'gauche';
+  if (v === 'd' || v === 'droite') return 'droite';
+  return null;
+}
+
 /* Format chronomètre : minutes:secondes.centièmes (ex : 00:07.32) */
 function fmtRace(secFloat) {
   const s = Math.max(0, secFloat);
@@ -187,7 +208,7 @@ async function loadModeleSeries() {
     for (const s of (bloc.series || [])) {
       saisieState.series.push({
         exercice_id: bloc.exercice_id, palier_degressif: s.palier || 0,
-        poids_kg: s.poids, repetitions: s.reps, cote: s.cote || null, echec: false,
+        poids_kg: s.poids, repetitions: s.reps, cote: normCote(s.cote), echec: false,
         repos_s: s.repos || null, ressenti: null, note: null, repos_reel_s: null,
         objectif: true,
       });
@@ -564,7 +585,7 @@ function renumberSeries() {
     saisieState.series.filter(r => r.exercice_id === exId).forEach(r => {
       if (r.palier_degressif !== 0) return;
       if (!unilat) { n++; r.numero_serie = n; return; }
-      if (r.cote === 'droite' && n > 0) r.numero_serie = n;
+      if (normCote(r.cote) === 'droite' && n > 0) r.numero_serie = n;
       else { n++; r.numero_serie = n; }
     });
   }
@@ -670,7 +691,7 @@ function renderVariables() {
         numLabel = 'S' + r.numero_serie;
       }
       const pal = numLabel + (r.repos_reel_s ? (numLabel ? '<br>' : '') + r.repos_reel_s + 's' : '');
-      const coteL = unilat ? (r.cote === 'droite' ? 'D' : (r.cote === 'gauche' ? 'G' : '')) : '';
+      const nc = normCote(r.cote); const coteL = unilat ? (nc === 'droite' ? 'D' : (nc === 'gauche' ? 'G' : '')) : '';
       html += `<div class="serie-row ${r.objectif ? 'objectif' : ''}">
         <span class="pal">${pal}</span>
         <span class="cote">${coteL}</span>
@@ -933,12 +954,12 @@ function renderValidation() {
       }
       const rows = s.series.map(r => ({
         seance_id: seanceId, exercice_id: r.exercice_id,
-        numero_serie: r.numero_serie, palier_degressif: r.palier_degressif,
+        numero_serie: r.numero_serie ?? null, palier_degressif: r.palier_degressif ?? 0,
         poids_kg: r.poids_kg ?? null, repetitions: r.repetitions ?? null,
-        cote: r.cote || null, echec: !!r.echec,
+        cote: normCote(r.cote), echec: !!r.echec,
         repos_s: r.repos_s ?? null, ressenti: r.ressenti ?? null, note: r.note ?? null,
         repos_reel_s: r.repos_reel_s ?? null,
-      })).filter(r => r.poids_kg !== null || r.repetitions !== null);
+      })).filter(r => r.poids_kg != null || r.repetitions != null);
       if (rows.length) await insertRows('series', rows);
       saisieState = null;
       alert('Séance enregistrée !');
@@ -989,7 +1010,7 @@ async function openSeance(seance) {
     series: (series || []).map(r => ({
       exercice_id: r.exercice_id, numero_serie: r.numero_serie,
       palier_degressif: r.palier_degressif, poids_kg: r.poids_kg,
-      repetitions: r.repetitions, cote: r.cote, echec: r.echec,
+      repetitions: r.repetitions, cote: normCote(r.cote), echec: r.echec,
       repos_s: r.repos_s, ressenti: r.ressenti, note: r.note, repos_reel_s: r.repos_reel_s,
     })),
   };
@@ -1032,10 +1053,10 @@ function renderSeanceNote() {
         const vals = [
           r.poids_kg === 0 ? 'PDC' : (r.poids_kg != null ? r.poids_kg + ' kg' : null),
           r.repetitions != null ? '×' + r.repetitions : null,
-          r.cote === 'gauche' ? 'gauche' : (r.cote === 'droite' ? 'droite' : null),
+          normCote(r.cote),
           r.repos_reel_s != null ? 'repos ' + r.repos_reel_s + ' s' : null,
         ].filter(Boolean).join(', ');
-        const letter = r.cote === 'gauche' ? ' G' : (r.cote === 'droite' ? ' D' : '');
+        const ncNote = normCote(r.cote); const letter = ncNote === 'gauche' ? ' G' : (ncNote === 'droite' ? ' D' : '');
         return `<li>Série ${r.numero_serie || (i + 1)}${letter} : ${vals || 'non renseignée'}</li>`;
       }).join('') + `</ul>`;
   }
@@ -1083,7 +1104,7 @@ function renderSeanceNote() {
       if (!byEx2[r.exercice_id]) byEx2[r.exercice_id] = { exercice_id: r.exercice_id, nom: '', series: [] };
       byEx2[r.exercice_id].series.push({
         palier: r.palier_degressif, poids: r.poids_kg, reps: r.repetitions,
-        cote: r.cote, repos: r.repos_s,
+        cote: normCote(r.cote), repos: r.repos_s,
       });
     }
     const contenu = Object.values(byEx2);
@@ -1105,7 +1126,7 @@ async function dupliquerSeance(seance) {
     series: (series || []).map(r => ({
       exercice_id: r.exercice_id,
       palier_degressif: r.palier_degressif, poids_kg: r.poids_kg,
-      repetitions: r.repetitions, cote: r.cote, echec: false,
+      repetitions: r.repetitions, cote: normCote(r.cote), echec: false,
       repos_s: r.repos_s, ressenti: null, note: null, repos_reel_s: null,
     })),
   };
@@ -1224,7 +1245,7 @@ $('from-modele-go-btn').addEventListener('click', async () => {
   const byEx = {};
   for (const r of series) {
     if (!byEx[r.exercice_id]) byEx[r.exercice_id] = { exercice_id: r.exercice_id, nom: '', series: [] };
-    byEx[r.exercice_id].series.push({ palier: r.palier_degressif, poids: r.poids_kg, reps: r.repetitions, cote: r.cote, repos: r.repos_s });
+    byEx[r.exercice_id].series.push({ palier: r.palier_degressif, poids: r.poids_kg, reps: r.repetitions, cote: normCote(r.cote), repos: r.repos_s });
   }
   const contenu = Object.values(byEx);
   if (!contenu.length) { alert('Cette séance ne contient aucune série.'); return; }

@@ -1,4 +1,4 @@
-const CACHE = 'trilog-v4';
+const CACHE = 'trilog-v5';
 
 const FICH = [
   './',
